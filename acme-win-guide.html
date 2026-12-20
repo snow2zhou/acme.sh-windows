@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>acme.sh Windows 启动器 使用说明</title>
+<style>
+  body { font-family: "Microsoft YaHei", "Segoe UI", sans-serif; line-height: 1.7; margin: 0; color: #222; background: #f7f8fa; }
+  header { background: linear-gradient(120deg, #1f6f8b, #14455c); color: #fff; padding: 28px 40px; }
+  header h1 { margin: 0 0 8px; font-size: 28px; }
+  header p { margin: 4px 0; opacity: .92; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 24px 32px 60px; }
+  nav { background: #fff; border: 1px solid #dfe4ea; border-radius: 8px; padding: 16px 22px; margin-bottom: 22px; }
+  nav a { display: inline-block; margin: 3px 14px 3px 0; color: #1f6f8b; text-decoration: none; }
+  nav a:hover { text-decoration: underline; }
+  section { background: #fff; border: 1px solid #dfe4ea; border-radius: 8px; padding: 20px 24px; margin-bottom: 20px; }
+  h2 { color: #14455c; border-bottom: 2px solid #e3edf2; padding-bottom: 8px; margin-top: 0; }
+  h3 { color: #1f6f8b; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 14px; }
+  th, td { border: 1px solid #d7dde3; padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #eef4f7; }
+  code { background: #f0f2f5; padding: 1px 5px; border-radius: 3px; font-family: Consolas, monospace; }
+  pre { background: #1e2328; color: #e8eef2; padding: 14px 16px; border-radius: 6px; overflow-x: auto; font-size: 13px; }
+  .tip { background: #eef8f1; border-left: 4px solid #3aa76d; padding: 10px 14px; margin: 12px 0; }
+  .warn { background: #fff6e8; border-left: 4px solid #d99222; padding: 10px 14px; margin: 12px 0; }
+  .err { background: #fdeeee; border-left: 4px solid #c94c4c; padding: 10px 14px; margin: 12px 0; }
+  small { color: #6b7782; }
+</style>
+</head>
+<body>
+<header>
+  <h1>acme.sh Windows 启动器 使用说明</h1>
+  <p>双击 <code>acme-win.bat</code> 启动。本工具自动准备 Cygwin 运行环境，并通过菜单驱动 acme.sh 申请、更新和管理证书。</p>
+  <p>配套文件：<code>acme-win.ps1</code>（主逻辑）、<code>acme-tasks.example.json</code>（任务模板）、<code>acme-win-guide.html</code>（本文档）</p>
+</header>
+<div class="wrap">
+
+<nav>
+  <strong>目录：</strong>
+  <a href="#s1">1. 快速开始</a>
+  <a href="#s2">2. 运行环境说明</a>
+  <a href="#s3">3. 下载渠道与镜像</a>
+  <a href="#s4">4. 环境配置文件</a>
+  <a href="#s5">5. 任务配置文件</a>
+  <a href="#s6">6. 菜单功能一览</a>
+  <a href="#s7">7. 执行流程与结果</a>
+  <a href="#s8">8. 常见错误与解决</a>
+  <a href="#s9">9. 安全与备份</a>
+</nav>
+
+<section id="s1">
+<h2>1. 快速开始</h2>
+<ol>
+  <li>双击 <code>acme-win.bat</code>。脚本会自动判断：若同目录存在默认配置文件 <code>acme-tasks.json</code>，则<strong>优先执行它</strong>（提示时直接回车即执行，输入 <code>m</code> 可进入手动菜单）；若不存在，则列出同目录其他可用的 <code>*.json</code> 配置文件供选择；若一个都没有，则让你选择手动输入参数，或生成默认配置文件。</li>
+  <li>选择 <code>2</code> 进入手动菜单，再选择 <code>1</code> 安装环境。安装前会先询问参数来源：<code>1</code> 使用默认配置、<code>2</code> 读取任务配置文件的 <code>environment</code> 段、<code>3</code> 手动输入关键路径。选好后脚本会把 Cygwin 安装程序下载到 <code>SetupExe</code> 填写的位置（未填写时使用 <code>.acme-env\setup-x86_64.exe</code>），按 <code>CygwinRoot</code> 和 <code>Packages</code> 安装运行环境，再提示输入 ACME 邮箱及是否创建自动续期计划任务。</li>
+  <li>如果选择创建计划任务，acme.sh 会提示输入当前 Windows 账户密码，用于注册 <code>acme.sh.cron</code> 计划任务。密码不会被保存。</li>
+  <li>环境就绪后，选择 <code>6</code> 申请证书，按提示输入域名、验证方式及相关参数；或选择 <code>13 → 2/3</code> 从本地文件/GitHub 更新 acme.sh。</li>
+  <li>需要批量/无人值守操作时，可在没有默认配置时选择“生成默认配置文件”，或在配置文件菜单选 <code>3</code>；生成的文件与模板完全一致，修改后再双击脚本即可自动执行。</li>
+</ol>
+<div class="tip">菜单 <code>17</code>（手动模式）和 <code>6</code>（配置文件模式）可查看当前运行环境状态、工具检查结果和全部下载渠道；菜单 <code>19</code>（手动模式）和 <code>8</code>（配置文件模式）可执行只读环境预检，列出错误与修复建议；菜单 <code>18</code> / <code>7</code> 可打开本说明文档。</div>
+</section>
+
+<section id="s2">
+<h2>2. 运行环境说明</h2>
+<p>acme.sh 是 Unix Shell 脚本，Windows 上依赖 Cygwin 提供 Bash、curl、OpenSSL 等工具。本工具采用<strong>便携式安装</strong>：默认把 Cygwin 装到脚本目录下的 <code>.acme-env\cygwin</code>，把 acme.sh 工作目录设为 <code>.acme-home</code>，不写入系统目录，也不需要管理员权限（静默安装使用 <code>--no-admin</code>）。</p>
+
+<h3>2.1 必需软件包及作用</h3>
+<table>
+  <tr><th>软件包</th><th>作用</th></tr>
+  <tr><td>bash</td><td>执行 acme.sh 脚本的 shell</td></tr>
+  <tr><td>curl / wget</td><td>与 ACME 服务器进行 HTTP 通信</td></tr>
+  <tr><td>ca-certificates</td><td>HTTPS 证书信任链</td></tr>
+  <tr><td>openssl</td><td>生成私钥、CSR，导出 PFX</td></tr>
+  <tr><td>socat</td><td>standalone / ALPN 验证需要监听端口</td></tr>
+  <tr><td>git</td><td>部分部署脚本与在线升级使用</td></tr>
+  <tr><td>unzip / zip</td><td>解压与打包</td></tr>
+  <tr><td>xxd</td><td>部分 DNS API 需要十六进制转换</td></tr>
+</table>
+<p>默认包列表：<code>bash,curl,ca-certificates,openssl,socat,unzip,zip,git,xxd,wget</code>。新版 acme.sh 若需要新包，可在“更新环境”时输入新的包列表，或修改配置文件的 <code>Packages</code>。</p>
+
+<h3>2.2 自动续期</h3>
+<p>Cygwin 环境下如果没有 <code>crontab</code>，acme.sh 会自动改用 Windows 计划任务，任务名为 <code>acme.sh.cron</code>。因此本工具不安装 <code>cron</code> 包。可在菜单 <code>11</code> 手动执行一次 <code>--cron</code> 验证。</p>
+
+<h3>2.3 路径限制</h3>
+<div class="err">acme.sh 明确要求 <code>--home</code> 路径不能包含空格。若脚本目录或 <code>AcmeHome</code> 含空格（例如放在 <code>C:\Program Files\</code> 下），安装会失败。请把脚本放到不含空格的路径，如 <code>F:\acme\</code> 或 <code>D:\tools\acme.sh-master\</code>。</div>
+</section>
+
+<section id="s3">
+<h2>3. 下载渠道与镜像</h2>
+<p>以下地址均可在“运行环境与下载渠道”页面中查看。手动下载后，可通过菜单 <code>15</code> 设置路径，或在任务配置文件的 <code>environment</code> 段填写。</p>
+
+<h3>3.1 Cygwin 安装程序</h3>
+<table>
+  <tr><th>用途</th><th>地址</th></tr>
+  <tr><td>setup 程序（64 位，推荐）</td><td><code>https://www.cygwin.com/setup-x86_64.exe</code></td></tr>
+  <tr><td>setup 程序（32 位）</td><td><code>https://www.cygwin.com/setup-x86.exe</code></td></tr>
+  <tr><td>官方安装说明</td><td><code>https://www.cygwin.com/install.html</code></td></tr>
+  <tr><td>官方镜像列表</td><td><code>https://cygwin.com/mirrors.html</code></td></tr>
+</table>
+
+<h3>3.2 Cygwin 镜像地址</h3>
+<table>
+  <tr><th>镜像</th><th>地址</th></tr>
+  <tr><td>kernel.org（默认）</td><td><code>https://mirrors.kernel.org/sourceware/cygwin/</code></td></tr>
+  <tr><td>中科大 USTC</td><td><code>https://mirrors.ustc.edu.cn/cygwin/</code></td></tr>
+  <tr><td>清华 TUNA</td><td><code>https://mirrors.tuna.tsinghua.edu.cn/sourceware/cygwin/</code></td></tr>
+  <tr><td>阿里云</td><td><code>https://mirrors.aliyun.com/cygwin/</code></td></tr>
+  <tr><td>网易</td><td><code>https://mirrors.163.com/cygwin/</code></td></tr>
+  <tr><td>华为云</td><td><code>https://mirrors.huaweicloud.com/cygwin/</code></td></tr>
+  <tr><td>腾讯云</td><td><code>https://mirrors.tencent.com/cygwin/</code></td></tr>
+  <tr><td>上海交大 SJTUG</td><td><code>https://mirrors.sjtug.sjtu.edu.cn/cygwin/</code></td></tr>
+</table>
+<div class="tip">下载慢或失败时，把 <code>Mirror</code> 改成国内镜像即可。脚本会自动识别放在 <code>.acme-env\</code> 目录下的 <code>setup-x86_64.exe</code>，也可通过 <code>SetupExe</code> 指定任意位置。</div>
+
+<h3>3.3 acme.sh 下载渠道</h3>
+<table>
+  <tr><th>用途</th><th>地址</th></tr>
+  <tr><td>GitHub 仓库主页</td><td><code>https://github.com/acmesh-official/acme.sh</code></td></tr>
+  <tr><td>单文件脚本（raw）</td><td><code>https://raw.githubusercontent.com/acmesh-official/acme.sh/master/acme.sh</code></td></tr>
+  <tr><td>完整源码 ZIP</td><td><code>https://github.com/acmesh-official/acme.sh/archive/refs/heads/master.zip</code></td></tr>
+  <tr><td>Releases 页面</td><td><code>https://github.com/acmesh-official/acme.sh/releases</code></td></tr>
+</table>
+<p>下载单文件后，把 <code>AcmeSource</code> 指向该文件即可；下载 ZIP 后先解压，再把 <code>AcmeSource</code> 指向解压目录中的 <code>acme.sh</code>，脚本会自动同步同目录下的 <code>dnsapi</code>、<code>deploy</code>、<code>notify</code>。</p>
+</section>
+
+<section id="s4">
+<h2>4. 环境配置文件 <code>.acme-env\config.json</code></h2>
+<p>该文件由菜单 <code>15</code> 生成和维护。任务配置文件中的 <code>environment</code> 段可以临时覆盖这里的参数；设置 <code>persist_environment=true</code> 时会写回本文件。</p>
+<div class="tip">所有路径字段都可以使用<strong>绝对路径</strong>或<strong>相对路径</strong>。相对路径一律相对于本脚本所在目录解析，例如 <code>.acme-env\cygwin</code>、<code>.\downloads\setup-x86_64.exe</code>、<code>..\acme.sh</code>；也支持 <code>~\</code> 表示当前用户主目录。解析在运行时完成；除非执行菜单 <code>15</code> 保存设置或设置 <code>persist_environment=true</code>，配置文件中的相对写法不会被改写，方便整个文件夹搬移。</div>
+<table>
+  <tr><th>字段</th><th>含义</th><th>填写示例</th></tr>
+  <tr><td>Mirror</td><td>Cygwin 软件包镜像地址，必须以 <code>/</code> 结尾</td><td><code>https://mirrors.aliyun.com/cygwin/</code></td></tr>
+  <tr><td>SetupUrl</td><td>Cygwin setup 程序下载地址，自动下载时使用</td><td><code>https://www.cygwin.com/setup-x86_64.exe</code></td></tr>
+  <tr><td>SetupExe</td><td>Cygwin setup 程序路径；既可指向已手动下载的文件，也可作为自动下载的目标路径（目录不存在会自动创建）</td><td><code>D:\downloads\setup-x86_64.exe</code> 或 <code>.\downloads\setup-x86_64.exe</code></td></tr>
+  <tr><td>CygwinRoot</td><td>Cygwin 安装根目录；脚本会自动检测常见路径和 PATH</td><td><code>C:\cygwin64</code> 或 <code>F:\acme\.acme-env\cygwin</code></td></tr>
+  <tr><td>CygwinManaged</td><td><code>1</code>=本脚本管理，卸载环境时删除该目录；<code>0</code>=外部安装，卸载时保留</td><td><code>0</code></td></tr>
+  <tr><td>AcmeHome</td><td>acme.sh 工作目录，存放证书、私钥、account.conf；<strong>不能含空格</strong></td><td><code>F:\acme\.acme-home</code></td></tr>
+  <tr><td>AcmeSource</td><td>安装/更新时使用的 acme.sh 脚本文件路径</td><td><code>D:\downloads\acme.sh</code></td></tr>
+  <tr><td>Packages</td><td>Cygwin 包列表，逗号分隔</td><td><code>bash,curl,ca-certificates,openssl,socat,unzip,zip,git,xxd,wget</code></td></tr>
+  <tr><td>TaskConfig</td><td>默认任务配置文件路径</td><td><code>F:\acme\acme-tasks.json</code></td></tr>
+  <tr><td>Email</td><td>默认 ACME 账户邮箱</td><td><code>me@example.com</code></td></tr>
+</table>
+<p>示例：</p>
+<pre>{
+  "Mirror": "https://mirrors.aliyun.com/cygwin/",
+  "SetupUrl": "https://www.cygwin.com/setup-x86_64.exe",
+  "SetupExe": "D:\\downloads\\setup-x86_64.exe",
+  "CygwinRoot": "C:\\cygwin64",
+  "CygwinManaged": "0",
+  "AcmeHome": "F:\\acme\\.acme-home",
+  "AcmeSource": "D:\\downloads\\acme.sh",
+  "Packages": "bash,curl,ca-certificates,openssl,socat,unzip,zip,git,xxd,wget",
+  "TaskConfig": "F:\\acme\\acme-tasks.json",
+  "Email": "me@example.com"
+}</pre>
+<div class="warn">JSON 字符串中反斜杠要写成双反斜杠，例如 <code>D:\\tools\\cygwin</code>。也可以直接用菜单 <code>15</code> 逐项填写，避免手工转义出错。</div>
+</section>
+
+<section id="s5">
+<h2>5. 任务配置文件 <code>acme-tasks.json</code></h2>
+<p>模板为 <code>acme-tasks.example.json</code>，不会被自动执行。通过配置文件菜单 <code>3</code> 可复制生成 <code>acme-tasks.json</code>，再用 <code>4</code> 用记事本编辑。脚本内置了一份相同内容的模板；如果模板文件被误删，生成时会自动重建它，不会导致失败。</p>
+
+<h3>5.1 顶层字段</h3>
+<table>
+  <tr><th>字段</th><th>含义</th><th>取值</th></tr>
+  <tr><td>tasks</td><td>任务数组，按顺序执行</td><td>数组，必填</td></tr>
+  <tr><td>stop_on_error</td><td>任一任务失败时是否停止后续任务</td><td><code>true</code> / <code>false</code>，默认 <code>false</code></td></tr>
+  <tr><td>persist_environment</td><td>environment 段的参数是否写回 <code>.acme-env\config.json</code></td><td><code>true</code> / <code>false</code>，默认 <code>false</code>（仅本次生效）</td></tr>
+  <tr><td>environment</td><td>运行参数覆盖段，见下表</td><td>对象，可省略</td></tr>
+  <tr><td>_readme / _usage / _note</td><td>说明文字，脚本会忽略</td><td>任意</td></tr>
+</table>
+
+<h3>5.2 environment 段（可覆盖运行参数）</h3>
+<p>支持 <code>AcmeSource</code>、<code>Packages</code>、<code>SetupExe</code>、<code>CygwinRoot</code>、<code>CygwinManaged</code>，以及 <code>Mirror</code>、<code>SetupUrl</code>、<code>AcmeHome</code>、<code>Email</code>。留空表示沿用 <code>.acme-env\config.json</code>。<code>CygwinManaged</code> 可写 <code>true/false</code> 或 <code>1/0</code>。</p>
+<p>路径字段可以直接预填<strong>相对路径</strong>，均相对于脚本所在目录解析。模板中预填了与脚本默认值等价的相对路径，照常执行不会改变行为；改成绝对路径（如 <code>D:\\downloads\\acme.sh</code>）也同样支持。JSON 中反斜杠要写两份。</p>
+<p>手动菜单 <code>1</code> 安装环境时，选择参数来源 <code>2</code> 即可用这份配置直接下载/安装：setup 程序会下载到 <code>SetupExe</code> 指定位置，Cygwin 安装到 <code>CygwinRoot</code>，acme.sh 从 <code>AcmeSource</code> 安装到 <code>AcmeHome</code>。读取后可选择是否把这些参数写回 <code>.acme-env\config.json</code>，以便后续运行沿用相同路径。</p>
+<pre>"environment": {
+  "AcmeSource": ".\\acme.sh",
+  "Packages": "bash,curl,ca-certificates,openssl,socat,unzip,zip,git,xxd,wget",
+  "SetupExe": ".\\.acme-env\\setup-x86_64.exe",
+  "CygwinRoot": ".\\.acme-env\\cygwin",
+  "CygwinManaged": "1",
+  "AcmeHome": ".\\.acme-home",
+  "Email": ""
+}</pre>
+
+<h3>5.3 tasks 通用字段</h3>
+<table>
+  <tr><th>字段</th><th>含义</th></tr>
+  <tr><td>action</td><td>要执行的操作，见下方 action 表，必填（除非使用 <code>args</code>）</td></tr>
+  <tr><td>description</td><td>任务说明，仅用于输出显示</td></tr>
+  <tr><td>enabled</td><td><code>true</code> 执行，<code>false</code> 跳过；不写时默认 <code>true</code></td></tr>
+  <tr><td>domains</td><td>域名数组或空格/逗号分隔字符串；第一个为主域名</td></tr>
+  <tr><td>domain</td><td>单域名操作（info/remove/revoke/to_pkcs12/install_cert）使用</td></tr>
+  <tr><td>force</td><td>是否强制签发/续期</td></tr>
+  <tr><td>key_type</td><td><code>ecc</code> 或 <code>mldsa</code>，不写为默认密钥</td></tr>
+  <tr><td>server</td><td>CA 别名，如 <code>letsencrypt</code>、<code>letsencrypt_test</code></td></tr>
+  <tr><td>email</td><td>ACME 账户邮箱</td></tr>
+  <tr><td>env / dns_env</td><td>执行时注入的环境变量对象，例如 DNS API 凭据</td></tr>
+  <tr><td>args</td><td><code>custom</code> 任务的原始参数；其他任务中会作为<strong>追加</strong>参数（不覆盖自动构造的参数）</td></tr>
+  <tr><td>extra_args</td><td>追加参数，与 <code>args</code> 追加效果相同</td></tr>
+  <tr><td>debug</td><td>输出详细日志：<code>true</code> 或数字 1/2/3（推荐 2）；设置后 acme.sh 会带 <code>--debug 2</code> 执行</td></tr>
+  <tr><td>log</td><td><code>true</code> 时追加 <code>--log</code>，日志写到 <code>AcmeHome\acme.sh.log</code></td></tr>
+</table>
+
+<h3>5.4 action 取值</h3>
+<table>
+  <tr><th>action</th><th>对应 acme.sh 命令</th><th>常用字段</th></tr>
+  <tr><td>issue</td><td>--issue</td><td>domains, validation, webroot, dns_provider, dns_env, keylength, server, email, days, force</td></tr>
+  <tr><td>renew</td><td>--renew（无 domains 时为 --renew-all）</td><td>domains, force, key_type, server</td></tr>
+  <tr><td>renew_all</td><td>--renew-all</td><td>force, key_type</td></tr>
+  <tr><td>list</td><td>--list 或 --info -d</td><td>domain（可选）</td></tr>
+  <tr><td>info</td><td>--info -d</td><td>domain</td></tr>
+  <tr><td>install_cert</td><td>--install-cert</td><td>domain, fullchain, cert, key, ca, reloadcmd, key_type</td></tr>
+  <tr><td>remove</td><td>--remove</td><td>domain, key_type</td></tr>
+  <tr><td>revoke</td><td>--revoke</td><td>domain</td></tr>
+  <tr><td>to_pkcs12</td><td>--to-pkcs12</td><td>domain, password, key_type</td></tr>
+  <tr><td>cron</td><td>--cron（立即执行续期检查）</td><td>无</td></tr>
+  <tr><td>upgrade</td><td>--upgrade（在线升级 acme.sh）</td><td>无</td></tr>
+  <tr><td>custom</td><td>原样传递 args</td><td>args</td></tr>
+</table>
+
+<h3>5.5 validation 取值（用于 issue）</h3>
+<table>
+  <tr><th>取值</th><th>说明</th><th>必填字段</th></tr>
+  <tr><td>webroot</td><td>网站根目录验证（默认）</td><td>webroot（Windows 路径，脚本自动转 POSIX）</td></tr>
+  <tr><td>standalone</td><td>临时监听 80 端口</td><td>确保 80 端口空闲</td></tr>
+  <tr><td>alpn</td><td>临时监听 443 端口</td><td>确保 443 端口空闲</td></tr>
+  <tr><td>dns</td><td>手动 DNS，按提示添加 TXT 记录</td><td>无</td></tr>
+  <tr><td>dns_api</td><td>DNS 供应商 API 自动验证</td><td>dns_provider、dns_env</td></tr>
+  <tr><td>apache / nginx</td><td>由本机 Apache/Nginx 处理验证</td><td>本机已安装对应服务</td></tr>
+</table>
+
+<h3>5.6 完整示例</h3>
+<pre>{
+  "stop_on_error": false,
+  "persist_environment": false,
+  "environment": {
+    "Mirror": "",
+    "AcmeSource": "",
+    "CygwinRoot": ""
+  },
+  "tasks": [
+    { "description": "查看证书", "action": "list", "enabled": true },
+    {
+      "description": "webroot 申请证书",
+      "action": "issue",
+      "enabled": false,
+      "domains": ["example.com", "www.example.com"],
+      "validation": "webroot",
+      "webroot": "C:\\wwwroot\\example.com",
+      "email": "me@example.com",
+      "keylength": "ec-384"
+    },
+    {
+      "description": "DNS API 申请通配符",
+      "action": "issue",
+      "enabled": false,
+      "domains": ["*.example.com", "example.com"],
+      "validation": "dns_api",
+      "dns_provider": "dns_cf",
+      "dns_env": { "CF_Token": "your-token", "CF_Account_ID": "your-account-id" },
+      "email": "me@example.com",
+      "debug": 2
+    }
+  ]
+}</pre>
+<div class="warn">修改 JSON 时注意逗号、引号成对，字符串中的反斜杠要写两份。修改后先用配置文件菜单 <code>1</code> 执行；任务输出会显示“执行参数”，可据此确认填写是否正确。</div>
+</section>
+
+<section id="s6">
+<h2>6. 菜单功能一览</h2>
+<h3>启动时的自动判断</h3>
+<ol>
+  <li>同目录存在 <code>acme-tasks.json</code>：提示时直接回车即执行，输入 <code>m</code> 进入手动菜单。执行前会先做一次环境预检；发现错误会显示完整报告并默认停止，确认要继续时才执行配置文件。执行完可询问是否进入手动菜单。</li>
+  <li>默认文件不存在，但同目录有其他 <code>*.json</code> 任务配置：列出文件让用户选一个执行；也可按 <code>g</code> 生成默认配置文件、按 <code>m</code> 进入手动菜单、按 <code>0</code> 退出。模板 <code>acme-tasks.example.json</code> 与环境配置 <code>config.json</code> 不计入候选。</li>
+  <li>一个都没有：选择 <code>1</code> 手动输入参数执行，或 <code>2</code> 生成默认配置文件（修改后再运行脚本）。</li>
+</ol>
+<div class="warn">默认配置文件会被自动执行，请确认其中 <code>enabled=true</code> 的任务确实是您想执行的操作（尤其是申请/删除/撤销证书）。</div>
+
+<h3>配置文件菜单</h3>
+<table>
+  <tr><th>选项</th><th>功能</th></tr>
+  <tr><td>1 / 2</td><td>使用默认配置 / 指定其他配置文件执行</td></tr>
+  <tr><td>3</td><td>用模板生成示例配置文件；模板文件丢失时会自动用脚本内置内容重建，若目标已存在且内容不同会提示是否覆盖（旧版本生成的文件可借此更新）</td></tr>
+  <tr><td>4</td><td>用记事本编辑默认配置文件</td></tr>
+  <tr><td>5</td><td>修改默认配置文件路径</td></tr>
+  <tr><td>6</td><td>查看运行环境与下载渠道</td></tr>
+  <tr><td>7</td><td>打开本说明文档</td></tr>
+  <tr><td>8</td><td>环境预检（只读检查并给出修复建议）</td></tr>
+</table>
+
+<h3>手动菜单</h3>
+<table>
+  <tr><th>选项</th><th>功能</th></tr>
+  <tr><td>1 / 2 / 3 / 4</td><td>安装环境 / 更新环境 / 卸载环境 / 重装环境</td></tr>
+  <tr><td>5</td><td>查看证书（回车列出全部，输入域名查看详情）</td></tr>
+  <tr><td>6</td><td>申请证书（webroot / standalone / alpn / DNS / DNS API / Apache / Nginx）</td></tr>
+  <tr><td>7</td><td>更新证书（回车更新全部，或指定域名）</td></tr>
+  <tr><td>8</td><td>安装证书到指定文件</td></tr>
+  <tr><td>9 / 10</td><td>删除证书 / 撤销证书</td></tr>
+  <tr><td>11</td><td>立即执行自动续期（--cron）</td></tr>
+  <tr><td>12</td><td>导出 PFX（--to-pkcs12）</td></tr>
+  <tr><td>13</td><td>更新 acme.sh：在线升级 / 本地文件 / GitHub 下载</td></tr>
+  <tr><td>14</td><td>自定义命令（任意参数直接传给 acme.sh）</td></tr>
+  <tr><td>15</td><td>设置（镜像、目录、源、包、邮箱、任务配置路径）</td></tr>
+  <tr><td>16</td><td>查看 acme.sh 官方帮助</td></tr>
+  <tr><td>17</td><td>查看运行环境与下载渠道</td></tr>
+  <tr><td>18</td><td>打开本说明文档</td></tr>
+  <tr><td>19</td><td>环境预检（只读检查并给出修复建议）</td></tr>
+  <tr><td>0</td><td>返回一级菜单</td></tr>
+</table>
+</section>
+
+<section id="s7">
+<h2>7. 执行流程与结果解读</h2>
+<h3>7.1 配置文件执行流程</h3>
+<ol>
+  <li>读取 JSON；若存在 <code>environment</code> 段，先覆盖运行参数（是否写回取决于 <code>persist_environment</code>）。</li>
+  <li>检查/准备运行环境（Cygwin 与已安装的 acme.sh）。</li>
+  <li>按 <code>tasks</code> 顺序逐个执行：跳过 <code>enabled=false</code> 的任务，打印“执行：acme.sh ...”，然后显示 acme.sh 输出。</li>
+  <li>每个任务结束后标记 <code>[完成]</code> 或 <code>[失败]</code>，最后显示汇总：<code>成功 N / 失败 N / 跳过 N</code>。</li>
+  <li>若 <code>stop_on_error=true</code>，第一个失败任务后停止。</li>
+</ol>
+
+<h3>7.2 环境预检</h3>
+<p>先执行预检可以避免带着错误配置去申请证书。选择手动菜单 <code>19</code>（或配置文件菜单 <code>8</code>），脚本会只读检查 PowerShell 版本、核心文件、路径空格、环境配置文件 JSON、Cygwin 主目录、必需工具、setup 程序、包列表、镜像格式、<code>CygwinManaged</code>、acme.sh 来源与已安装版本、任务配置文件 JSON、自动续期计划任务。</p>
+<p>每项结果显示 <code>[OK]</code>、<code>[!]</code>（警告）或 <code>[X]</code>（错误）。最后给出错误/警告数量，并按编号逐条列出“问题”和“处理”建议。预检不会修改配置，也不会安装软件。</p>
+
+<h3>7.3 如何判断成功</h3>
+<ul>
+  <li>申请证书成功时，acme.sh 会输出证书路径、私钥路径和到期时间；默认位于 <code>.acme-home\域名\</code> 目录下。</li>
+  <li><code>--list</code> 会显示域名、密钥类型、SAN、CA、创建时间和下次续期时间。</li>
+  <li>查看任务汇总中失败数是否为 0；失败任务会显示退出码或异常信息。</li>
+  <li>退出码 <code>2</code> 是 <code>RENEW_SKIP</code>：证书已存在且域名未变，acme.sh 自动跳过（不是失败）；如需强制申请把任务 <code>force</code> 改为 <code>true</code>。配置文件模式会显示 <code>[跳过]</code>。</li>
+  <li>自动续期任务可在菜单 <code>17</code> 看到 <code>acme.sh.cron</code> 状态为“已安装”。</li>
+</ul>
+
+<h3>7.4 调试</h3>
+<p>查看错误信息：配置文件执行时，acme.sh 的输出会直接显示在控制台，失败任务请<strong>往上滚动查看</strong>。需要更详细的日志时，在对应任务里加 <code>"debug": 2</code>（数字 1/2/3）；加 <code>"log": true</code> 会把日志写到 <code>AcmeHome\acme.sh.log</code>。手动模式可在菜单 <code>14</code> 输入带 <code>--debug</code> 的命令。</p>
+</section>
+
+<section id="s8">
+<h2>8. 常见错误与解决</h2>
+<table>
+  <tr><th>现象</th><th>原因</th><th>解决方法</th></tr>
+  <tr><td>提示“--home 路径不能包含空格”</td><td>脚本目录或 AcmeHome 含空格</td><td>把整个文件夹移到不含空格的路径，如 <code>F:\acme\</code>；再用菜单 15 修改 AcmeHome</td></tr>
+  <tr><td>提示“acme.sh 尚未安装到工作目录”</td><td>只是把 acme.sh 文件复制到某个文件夹，并不等于安装；脚本需要把它安装到 <code>AcmeHome</code> 并生成 account.conf 等文件</td><td>确认配置文件的 <code>AcmeSource</code> 指向您复制的 acme.sh 文件；现在脚本会自动调用 <code>acme.sh --install --home AcmeHome</code> 完成安装，无需再进菜单 1。若仍失败，检查 AcmeSource 路径是否正确</td></tr>
+  <tr><td><code>/usr/bin/bash: .../acme.sh: Is a directory</code>，或退出码里出现 <code>Copying skeleton files...</code></td><td><code>AcmeSource</code> 指向了文件夹而不是 acme.sh 文件；旧版本还会把 Cygwin 首次登录的输出混进退出码</td><td>把 <code>AcmeSource</code> 改成具体的 acme.sh 文件路径，例如 <code>.\acme.sh</code> 或 <code>.\downloads\acme.sh</code>；使用最新版脚本，登录输出已与退出码分离</td></tr>
+  <tr><td><code>cp: 无法获取 'acme.sh' 的文件状态</code>，或出现 <code>NativeCommandError</code></td><td>acme.sh 安装时会在当前目录执行 <code>cp acme.sh ...</code>，但源文件位于子目录；旧版本还把 native stderr 当成终止错误</td><td>最新版会先切换到 <code>AcmeSource</code> 所在目录再执行安装，并隔离 stderr；请更新脚本后重试，同时确认 <code>AcmeSource</code> 指向具体文件</td></tr>
+  <tr><td>找不到 cygpath.exe / bash.exe</td><td>Cygwin 未安装或 CygwinRoot 指向错误</td><td>执行菜单 1 安装；或菜单 15 把 CygwinRoot 指向已安装目录（如 <code>C:\cygwin64</code>）；菜单 17 可查看检测结果</td></tr>
+  <tr><td>Cygwin 下载或安装失败</td><td>镜像不可达、网络问题、setup 路径错误</td><td>把 Mirror 改为国内镜像；检查 SetupExe；确认 <code>.acme-env\</code> 可写；脚本已使用 <code>--no-admin</code>，无需管理员</td></tr>
+  <tr><td>提示“Cygwin 缺少必要工具”</td><td>setup 静默失败但退出码为 0，导致目录里没有 bash.exe / cygpath.exe</td><td>最新版会显示 setup 输出并在失败时用更保守参数重试一次，同时给出 <code>var\log\setup.log.full</code> 日志路径。常见原因：镜像不可达、杀毒软件拦截解压、磁盘空间不足、目标目录不可写。可换国内镜像或手动安装 Cygwin 后用菜单 15 指定 CygwinRoot</td></tr>
+  <tr><td>提示缺少工具包</td><td>包列表不完整</td><td>菜单 2 更新环境时输入完整包列表，确保包含 openssl、socat、xxd、unzip、git</td></tr>
+  <tr><td>计划任务创建失败 / 密码错误</td><td>Windows 账户密码不正确，或当前账户无权限</td><td>菜单 1 重新安装并输入正确密码；或用 <code>schtasks /query /tn acme.sh.cron</code> 检查；菜单 3/4 可清理后重装</td></tr>
+  <tr><td>standalone / alpn 验证失败</td><td>80 或 443 端口被占用，或入站被防火墙拦截</td><td>关闭占用端口的程序，放行防火墙；或改用 webroot / DNS 验证</td></tr>
+  <tr><td>webroot 验证失败</td><td>目录错误，或文件无法从公网访问</td><td>确认 webroot 是网站根目录；用浏览器访问 <code>http://域名/.well-known/acme-challenge/</code> 测试</td></tr>
+  <tr><td>DNS API 验证失败</td><td>dns_provider 写错，或凭据错误/权限不足；也可能是在 account.conf 里保存过错误的旧凭据，环境变量为空时 acme.sh 会继续用旧值</td><td>核对 API 名称（如 dns_cf）；检查 dns_env 中的 Token 与邮箱；确认 API 有 DNS 编辑权限。Cloudflare 支持 <code>CF_Token</code>（推荐）或 <code>CF_Key</code>+<code>CF_Email</code>；若之前保存过错误凭据，可编辑或删除 <code>.acme-home\account.conf</code> 中对应的 CF_* 条目后重试</td></tr>
+  <tr><td>CA 限流 / too many certificates</td><td短时间内重复申请同一域名</td><td>等待限流解除；测试时把 server 设为 <code>letsencrypt_test</code></td></tr>
+  <tr><td>JSON 配置解析失败</td><td>逗号、引号缺失，或反斜杠未转义</td><td>用记事本检查 JSON；路径写成双反斜杠；可先复制模板再小步修改</td></tr>
+  <tr><td>任务全部被跳过</td><td>enabled 都为 false</td><td>把需要执行的任务 enabled 改为 true；不写 enabled 时默认执行</td></tr>
+  <tr><td><code>--keylength ec-256 is no longer recommended</code></td><td>新版 acme.sh 不再推荐 ec-256，要求使用 ec-384</td><td>把任务里的 <code>keylength</code> 改为 <code>ec-384</code>；模板与交互输入提示已更新</td></tr>
+  <tr><td><code>The domain 'xxx' is not a cert name</code> / <code>Cannot find path: ...域名</code></td><td>install_cert / remove / revoke / to_pkcs12 里的 <code>domain</code> 必须与申请时的主域名完全一致：通配符任务的证书名带 <code>*</code>（如 <code>*.example.com</code>）；证书未签发成功时目录不存在；ECC 证书目录带 <code>_ecc</code> 后缀而任务未指定 ECC 也会找不到</td><td>先用菜单 5（<code>--list</code>）确认 Main_Domain，按显示值填写；ECC 证书的任务设置 <code>key_type=ecc</code>；若申请失败先修好申请。最新版脚本执行这类任务前会校验证书名并提示当前可用的证书目录</td></tr>
+  <tr><td>提示“路径转换失败”或 cygpath 相关错误</td><td>Cygwin 安装不完整或 <code>cygpath.exe</code> 运行失败（例如 DLL 冲突、杀毒软件拦截）</td><td>最新版脚本在 cygpath 失败时会显示具体错误并自动改用内置路径转换，可继续执行；若频繁出现，重新安装 Cygwin 或换安装目录</td></tr>
+  <tr><td><code>Cannot init API ... error code: 23</code>（curl 23）</td><td>curl 无法把响应头写入 <code>AcmeHome\http.header</code> 或临时文件：目录不可写、磁盘满、路径被杀毒软件锁定，或 Cygwin 临时目录不可用</td><td>执行菜单 19 预检查看“工作目录可写”；把 <code>AcmeHome</code> 改到当前用户有写权限的目录（如 <code>D:\acme\.acme-home</code>），不要放在 Program Files；检查磁盘空间；必要时清理 <code>.acme-home\http.header</code> 后重试。若 ZeroSSL 持续失败，可在任务里临时设置 <code>server: letsencrypt</code> 验证是否为 CA 侧问题</td></tr>
+  <tr><td><code>Please update your account with an email address first</code>（ZeroSSL）</td><td>ZeroSSL 注册账户必须提供邮箱；任务没写 <code>email</code>，安装时也没填邮箱</td><td>任务里加 <code>"email": "you@example.com"</code>；或菜单 15 设置默认邮箱后重新安装；或改用 <code>"server": "letsencrypt"</code>（可不填邮箱）</td></tr>
+  <tr><td>reloadcmd 报 <code>Can't open service! OpenService(): 拒绝访问</code></td><td>重启 Windows 服务（如 nssm/nginx）需要服务控制权限，脚本以普通用户运行时被拒绝；此时证书文件通常已复制成功，只是服务没重启</td><td>三选一：① 右键 <code>acme-win.bat</code> 以管理员身份运行；② 把 reloadcmd 改为 <code>nginx -s reload</code>（nginx 与脚本同用户时可用）；③ 用管理员一次性创建提权计划任务：<code>schtasks /create /tn acme-reload-nginx /tr "nssm restart nginx" /sc once /st 00:00 /rl highest /f</code>，然后把 reloadcmd 改为 <code>schtasks /run /tn acme-reload-nginx</code></td></tr>
+  <tr><td>acme.sh 退出码非 0</td><td>具体原因由 acme.sh 输出决定</td><td>往上看任务输出；给任务加 <code>"debug": 2</code> 重试，或加 <code>"log": true</code> 后查看 <code>AcmeHome\acme.sh.log</code>；对照 acme.sh 官方 Wiki</td></tr>
+  <tr><td>中文显示乱码</td><td>控制台代码页不一致</td><td>启动器已设置 UTF-8；HTML 用浏览器打开不受影响；如仍乱码可在命令行先执行 <code>chcp 65001</code></td></tr>
+</table>
+</section>
+
+<section id="s9">
+<h2>9. 安全与备份</h2>
+<ul>
+  <li><code>.acme-home</code> 中包含私钥、账户密钥和证书，请<strong>不要</strong>上传到公开仓库或发给他人。</li>
+  <li>卸载环境时默认保留证书与配置目录；只有明确选择“同时删除”才会删除，该操作不可恢复。</li>
+  <li>如果 <code>CygwinManaged=0</code>，卸载环境不会删除手动安装的 Cygwin。</li>
+  <li>升级 acme.sh 前建议备份 <code>.acme-home</code>，尤其是 account.conf 与各域名目录。</li>
+  <li>DNS API 凭据写在配置文件中时，请限制该文件访问权限，避免泄露。</li>
+</ul>
+</section>
+
+<p><small>本文档随脚本一起提供，对应 acme-win.bat / acme-win.ps1 的当前菜单与配置结构。</small></p>
+</div>
+</body>
+</html>

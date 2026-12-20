@@ -1,0 +1,121 @@
+{
+  "_readme": "这是任务配置参考模板，不会被自动执行。请用启动器菜单 1 -> 3 生成 acme-tasks.json，或把本文件复制为 acme-tasks.json 后按需修改。",
+  "_usage": [
+    "双击 acme-win.bat -> 选择 1（读取配置文件执行）-> 选择 3（生成示例配置文件）",
+    "只有 enabled 为 true 的任务才会执行；不写 enabled 时默认是 true",
+    "路径字段可写绝对路径，也可写相对于脚本所在目录的相对路径（例如 .\\acme.sh、.\\.acme-env\\cygwin），脚本会自动转换成绝对路径和 Cygwin/POSIX 路径",
+    "DNS API 的密钥写在 dns_env 中，例如 CF_Token+CF_Account_ID 或 CF_Key+CF_Email",
+    "custom 任务的 args 会原样传给 acme.sh，可用于新版新增的参数",
+    "调试：在任务里加 \"debug\": 2 可输出详细日志；加 \"log\": true 会把日志写到工作目录 acme.sh.log",
+    "ZeroSSL 需要账户邮箱：任务加 email 字段，或在菜单 15 设置默认邮箱；Let's Encrypt 可不填",
+    "未知字段会被忽略，因此可以用 description / _note 做说明",
+    "environment 段可覆盖 Mirror、SetupUrl、AcmeSource、Packages、SetupExe、CygwinRoot、CygwinManaged 等运行参数；留空表示沿用 .acme-env/config.json",
+    "persist_environment=true 时，覆盖后的运行参数会写回 .acme-env/config.json；默认仅本次运行生效"
+  ],
+  "stop_on_error": false,
+  "persist_environment": false,
+  "environment": {
+    "_note": "下面预填的是与脚本默认值等价的相对路径，均相对于脚本所在目录解析；JSON 中反斜杠必须写两份。Email 留空以免覆盖您的邮箱。CygwinManaged 可写 true/false 或 1/0。",
+    "Mirror":"https://mirrors.ustc.edu.cn/cygwin/",
+    "SetupUrl":"https://www.cygwin.com/setup-x86_64.exe",
+    "AcmeSource": ".\\acme.sh",
+    "Packages": "bash,curl,ca-certificates,openssl,socat,unzip,zip,git,xxd,wget",
+    "SetupExe": ".\\.acme-env\\setup-x86_64.exe",
+    "CygwinRoot": ".\\.acme-env\\cygwin",
+    "CygwinManaged": "1",
+    "AcmeHome": ".\\.acme-home",
+    "Email": ""
+  },
+  "tasks": [
+    {
+      "description": "示例 1：查看证书列表（安全，默认启用）",
+      "action": "list",
+      "enabled": true
+    },
+    {
+      "description": "示例 2：webroot 验证申请证书（改好域名和目录后把 enabled 改为 true）",
+      "_note": "必填：action、domains、validation、webroot；可选：email、keylength、server、days、force",
+      "action": "issue",
+      "enabled": false,
+      "domains": ["example.com", "www.example.com"],
+      "validation": "webroot",
+      "webroot": "C:\\wwwroot\\example.com",
+      "email": "me@example.com",
+      "keylength": "ec-384",
+      "server": "letsencrypt",
+      "days": 30,
+      "force": false
+    },
+    {
+      "description": "示例 3：DNS API 申请通配符证书（填写 dns_env 后启用）",
+      "_note": "validation=dns_api 时必须提供 dns_provider；凭据放入 dns_env，脚本会作为环境变量传给 acme.sh。Cloudflare 二选一：CF_Token+CF_Account_ID（推荐，CF_Zone_ID 可选），或 CF_Key+CF_Email。ZeroSSL 需要账户邮箱，未填邮箱时可改用 letsencrypt",
+      "action": "issue",
+      "enabled": false,
+      "domains": ["*.example.com", "example.com"],
+      "validation": "dns_api",
+      "dns_provider": "dns_cf",
+      "dns_env": {
+        "CF_Token": "在此填写 API Token",
+        "CF_Account_ID": "在此填写 Account ID"
+      },
+      "email": "me@example.com",
+      "keylength": "ec-384",
+      "debug": 2
+    },
+    {
+      "description": "示例 4：手动 DNS 验证（执行后按 acme.sh 提示添加 TXT 记录）",
+      "action": "issue",
+      "enabled": false,
+      "domains": ["example.com"],
+      "validation": "dns",
+      "email": "me@example.com"
+    },
+    {
+      "description": "示例 5：更新全部证书",
+      "_note": "force=true 表示忽略续期时间强制更新；key_type 可填 ecc 或 mldsa",
+      "action": "renew_all",
+      "enabled": false,
+      "force": false
+    },
+    {
+      "description": "示例 6：更新指定域名证书并强制续期",
+      "action": "renew",
+      "enabled": false,
+      "domains": ["example.com"],
+      "force": true,
+      "key_type": "ecc"
+    },
+    {
+      "description": "示例 7：把证书安装到 Windows 指定路径",
+      "_note": "路径字段支持 fullchain / cert / key / ca，均为 Windows 路径；domain 必须与申请时一致，通配符任务的证书名带 *（如 *.example.com），ECC 证书需设置 key_type=ecc；reloadcmd 是证书更新后执行的命令，重启 Windows 服务（如 nssm/nginx）需要管理员或提权计划任务，详见说明文档",
+      "action": "install_cert",
+      "enabled": false,
+      "domain": "example.com",
+      "fullchain": "C:\\certs\\example.com\\fullchain.pem",
+      "cert": "C:\\certs\\example.com\\cert.pem",
+      "key": "C:\\certs\\example.com\\privkey.pem",
+      "ca": "C:\\certs\\example.com\\ca.pem",
+      "reloadcmd": ""
+    },
+    {
+      "description": "示例 8：导出 PFX",
+      "action": "to_pkcs12",
+      "enabled": false,
+      "domain": "example.com",
+      "password": ""
+    },
+    {
+      "description": "示例 9：删除某个域名的证书记录",
+      "action": "remove",
+      "enabled": false,
+      "domain": "example.com"
+    },
+    {
+      "description": "示例 10：通用参数逃生通道（新版 acme.sh 若有新参数可写在这里）",
+      "_note": "args 会原样传给 acme.sh，脚本仍会自动附加 --home；不要自行填写 --home",
+      "action": "custom",
+      "enabled": false,
+      "args": "--renew-all --force --debug"
+    }
+  ]
+}
