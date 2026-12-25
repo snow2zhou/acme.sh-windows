@@ -79,7 +79,7 @@
 <p>默认包列表：<code>bash,curl,ca-certificates,openssl,socat,unzip,zip,git,xxd,wget</code>。新版 acme.sh 若需要新包，可在“更新环境”时输入新的包列表，或修改配置文件的 <code>Packages</code>。</p>
 
 <h3>2.2 自动续期</h3>
-<p>Cygwin 环境下如果没有 <code>crontab</code>，acme.sh 会自动改用 Windows 计划任务，任务名为 <code>acme.sh.cron</code>。因此本工具不安装 <code>cron</code> 包。可在菜单 <code>11</code> 手动执行一次 <code>--cron</code> 验证。</p>
+<p>Cygwin 环境下如果没有 <code>crontab</code>，acme.sh 会自动改用 Windows 计划任务，任务名为 <code>acme.sh.cron</code>。因此本工具不安装 <code>cron</code> 包。若 Cygwin 已装有 <code>crontab</code>（例如手动安装过 cron 包），acme.sh <code>--install</code> 会优先写 crontab 而不创建 Windows 计划任务；此时用菜单 <code>20</code> 可直接注册 Windows 计划任务（在控制台以掩码方式提示输入 Windows 账户密码），不依赖 crontab。可在菜单 <code>11</code> 手动执行一次 <code>--cron</code> 验证。</p>
 
 <h3>2.3 路径限制</h3>
 <div class="err">acme.sh 明确要求 <code>--home</code> 路径不能包含空格。若脚本目录或 <code>AcmeHome</code> 含空格（例如放在 <code>C:\Program Files\</code> 下），安装会失败。请把脚本放到不含空格的路径，如 <code>F:\acme\</code> 或 <code>D:\tools\acme.sh-master\</code>。</div>
@@ -272,7 +272,7 @@
 <h2>6. 菜单功能一览</h2>
 <h3>启动时的自动判断</h3>
 <ol>
-  <li>同目录存在 <code>acme-tasks.json</code>：提示时直接回车即执行，输入 <code>m</code> 进入手动菜单。执行前会先做一次环境预检；发现错误会显示完整报告并默认停止，确认要继续时才执行配置文件。执行完可询问是否进入手动菜单。</li>
+  <li>同目录存在 <code>acme-tasks.json</code>：提示时直接回车即执行，输入 <code>m</code> 进入手动菜单。执行前会先载入任务配置文件的 <code>environment</code> 覆盖并做一次环境预检；若发现 Cygwin / 必需工具 / acme.sh 尚未安装或不完整，会询问“是否现在根据配置文件安装环境”，选择“是”后按配置文件参数安装（自动补全缺失的必需包、沿用配置中的邮箱、默认创建自动续期计划任务），装好并复检通过后再执行证书任务；若存在其他无法自动修复的错误，会显示完整报告并默认停止，确认要继续时才执行配置文件。执行完可询问是否进入手动菜单。</li>
   <li>默认文件不存在，但同目录有其他 <code>*.json</code> 任务配置：列出文件让用户选一个执行；也可按 <code>g</code> 生成默认配置文件、按 <code>m</code> 进入手动菜单、按 <code>0</code> 退出。模板 <code>acme-tasks.example.json</code> 与环境配置 <code>config.json</code> 不计入候选。</li>
   <li>一个都没有：选择 <code>1</code> 手动输入参数执行，或 <code>2</code> 生成默认配置文件（修改后再运行脚本）。</li>
 </ol>
@@ -297,7 +297,7 @@
   <tr><td>5</td><td>查看证书（回车列出全部，输入域名查看详情）</td></tr>
   <tr><td>6</td><td>申请证书（webroot / standalone / alpn / DNS / DNS API / Apache / Nginx）</td></tr>
   <tr><td>7</td><td>更新证书（回车更新全部，或指定域名）</td></tr>
-  <tr><td>8</td><td>安装证书到指定文件</td></tr>
+  <tr><td>8</td><td>安装证书到指定文件（若配置文件中有启用的 <code>install_cert</code> 任务，可一键按配置文件自动执行，否则逐项手动输入）</td></tr>
   <tr><td>9 / 10</td><td>删除证书 / 撤销证书</td></tr>
   <tr><td>11</td><td>立即执行自动续期（--cron）</td></tr>
   <tr><td>12</td><td>导出 PFX（--to-pkcs12）</td></tr>
@@ -308,6 +308,8 @@
   <tr><td>17</td><td>查看运行环境与下载渠道</td></tr>
   <tr><td>18</td><td>打开本说明文档</td></tr>
   <tr><td>19</td><td>环境预检（只读检查并给出修复建议）</td></tr>
+  <tr><td>20</td><td>创建自动续期计划任务 <code>acme.sh.cron</code>（单独操作，直接注册 Windows 计划任务、不依赖 Cygwin crontab；已存在时可删除重建；在控制台掩码提示输入 Windows 账户密码）</td></tr>
+  <tr><td>21</td><td>删除自动续期计划任务 <code>acme.sh.cron</code>（单独操作，删除后不再自动续期）</td></tr>
   <tr><td>0</td><td>返回一级菜单</td></tr>
 </table>
 </section>
@@ -325,7 +327,7 @@
 
 <h3>7.2 环境预检</h3>
 <p>先执行预检可以避免带着错误配置去申请证书。选择手动菜单 <code>19</code>（或配置文件菜单 <code>8</code>），脚本会只读检查 PowerShell 版本、核心文件、路径空格、环境配置文件 JSON、Cygwin 主目录、必需工具、setup 程序、包列表、镜像格式、<code>CygwinManaged</code>、acme.sh 来源与已安装版本、任务配置文件 JSON、自动续期计划任务。</p>
-<p>每项结果显示 <code>[OK]</code>、<code>[!]</code>（警告）或 <code>[X]</code>（错误）。最后给出错误/警告数量，并按编号逐条列出“问题”和“处理”建议。预检不会修改配置，也不会安装软件。</p>
+<p>每项结果显示 <code>[OK]</code>、<code>[!]</code>（警告）或 <code>[X]</code>（错误）。最后给出错误/警告数量，并按编号逐条列出“问题”和“处理”建议。预检本身不会修改配置，也不会安装软件；但在配置文件模式下，若预检判定环境未装好且用户选择“是”，会紧接着按该配置文件的 <code>environment</code> 段安装环境，完成后再次预检并执行任务（安装参数会写入 <code>.acme-env\config.json</code>）。</p>
 
 <h3>7.3 如何判断成功</h3>
 <ul>
@@ -352,7 +354,7 @@
   <tr><td>Cygwin 下载或安装失败</td><td>镜像不可达、网络问题、setup 路径错误</td><td>把 Mirror 改为国内镜像；检查 SetupExe；确认 <code>.acme-env\</code> 可写；脚本已使用 <code>--no-admin</code>，无需管理员</td></tr>
   <tr><td>提示“Cygwin 缺少必要工具”</td><td>setup 静默失败但退出码为 0，导致目录里没有 bash.exe / cygpath.exe</td><td>最新版会显示 setup 输出并在失败时用更保守参数重试一次，同时给出 <code>var\log\setup.log.full</code> 日志路径。常见原因：镜像不可达、杀毒软件拦截解压、磁盘空间不足、目标目录不可写。可换国内镜像或手动安装 Cygwin 后用菜单 15 指定 CygwinRoot</td></tr>
   <tr><td>提示缺少工具包</td><td>包列表不完整</td><td>菜单 2 更新环境时输入完整包列表，确保包含 openssl、socat、xxd、unzip、git</td></tr>
-  <tr><td>计划任务创建失败 / 密码错误</td><td>Windows 账户密码不正确，或当前账户无权限</td><td>菜单 1 重新安装并输入正确密码；或用 <code>schtasks /query /tn acme.sh.cron</code> 检查；菜单 3/4 可清理后重装</td></tr>
+  <tr><td>计划任务创建失败 / 密码错误</td><td>Windows 账户密码不正确，或当前账户无权限</td><td>菜单 20 单独创建并输入正确密码（已存在时先选菜单 21 删除）；或用 <code>schtasks /query /tn acme.sh.cron</code> 检查；菜单 3/4 可清理后重装</td></tr>
   <tr><td>standalone / alpn 验证失败</td><td>80 或 443 端口被占用，或入站被防火墙拦截</td><td>关闭占用端口的程序，放行防火墙；或改用 webroot / DNS 验证</td></tr>
   <tr><td>webroot 验证失败</td><td>目录错误，或文件无法从公网访问</td><td>确认 webroot 是网站根目录；用浏览器访问 <code>http://域名/.well-known/acme-challenge/</code> 测试</td></tr>
   <tr><td>DNS API 验证失败</td><td>dns_provider 写错，或凭据错误/权限不足；也可能是在 account.conf 里保存过错误的旧凭据，环境变量为空时 acme.sh 会继续用旧值</td><td>核对 API 名称（如 dns_cf）；检查 dns_env 中的 Token 与邮箱；确认 API 有 DNS 编辑权限。Cloudflare 支持 <code>CF_Token</code>（推荐）或 <code>CF_Key</code>+<code>CF_Email</code>；若之前保存过错误凭据，可编辑或删除 <code>.acme-home\account.conf</code> 中对应的 CF_* 条目后重试</td></tr>
@@ -364,7 +366,9 @@
   <tr><td>提示“路径转换失败”或 cygpath 相关错误</td><td>Cygwin 安装不完整或 <code>cygpath.exe</code> 运行失败（例如 DLL 冲突、杀毒软件拦截）</td><td>最新版脚本在 cygpath 失败时会显示具体错误并自动改用内置路径转换，可继续执行；若频繁出现，重新安装 Cygwin 或换安装目录</td></tr>
   <tr><td><code>Cannot init API ... error code: 23</code>（curl 23）</td><td>curl 无法把响应头写入 <code>AcmeHome\http.header</code> 或临时文件：目录不可写、磁盘满、路径被杀毒软件锁定，或 Cygwin 临时目录不可用</td><td>执行菜单 19 预检查看“工作目录可写”；把 <code>AcmeHome</code> 改到当前用户有写权限的目录（如 <code>D:\acme\.acme-home</code>），不要放在 Program Files；检查磁盘空间；必要时清理 <code>.acme-home\http.header</code> 后重试。若 ZeroSSL 持续失败，可在任务里临时设置 <code>server: letsencrypt</code> 验证是否为 CA 侧问题</td></tr>
   <tr><td><code>Please update your account with an email address first</code>（ZeroSSL）</td><td>ZeroSSL 注册账户必须提供邮箱；任务没写 <code>email</code>，安装时也没填邮箱</td><td>任务里加 <code>"email": "you@example.com"</code>；或菜单 15 设置默认邮箱后重新安装；或改用 <code>"server": "letsencrypt"</code>（可不填邮箱）</td></tr>
-  <tr><td>reloadcmd 报 <code>Can't open service! OpenService(): 拒绝访问</code></td><td>重启 Windows 服务（如 nssm/nginx）需要服务控制权限，脚本以普通用户运行时被拒绝；此时证书文件通常已复制成功，只是服务没重启</td><td>三选一：① 右键 <code>acme-win.bat</code> 以管理员身份运行；② 把 reloadcmd 改为 <code>nginx -s reload</code>（nginx 与脚本同用户时可用）；③ 用管理员一次性创建提权计划任务：<code>schtasks /create /tn acme-reload-nginx /tr "nssm restart nginx" /sc once /st 00:00 /rl highest /f</code>，然后把 reloadcmd 改为 <code>schtasks /run /tn acme-reload-nginx</code></td></tr>
+  <tr><td>reloadcmd 报 <code>Can't open service! OpenService(): 拒绝访问</code></td><td>重启 Windows 服务（如 nssm/nginx）需要服务控制权限，脚本以普通用户运行时被拒绝；此时证书文件通常已复制成功，只是服务没重启</td><td>三选一：① 右键 <code>acme-win.bat</code> 以管理员身份运行；② 把 reloadcmd 改为 <code>nginx -s reload</code>（nginx 与脚本同用户时可用）；③ 直接使用示例 7 的 <code>reloadcmd</code> 一体化写法（需以管理员身份运行 <code>acme-win.bat</code>）：先 <code>icacls</code> 授权，再 <code>schtasks /create /tn acme-reload-nginx /tr '"C:\nginx\nginx.exe" -s reload -p "C:\nginx"' /sc once /st 00:00 /ru SYSTEM /rl highest /f</code> 自动创建最高权限任务，最后 <code>schtasks /run /tn acme-reload-nginx</code> 触发平滑重载</td></tr>
+  <tr><td>reloadcmd 报 <code>nginx: Unexpected status SERVICE_PAUSED in response to START control.</code></td><td>这是 nssm 的报错：nginx.exe 启动后很快退出（配置错误、AppDirectory/证书路径不对、端口占用、I/O 重定向目录不可写等），nssm 触发默认的重启节流，把服务状态报为 <code>SERVICE_PAUSED</code> 等待重试；此时再执行 <code>nssm start/restart nginx</code> 就会失败</td><td>先查根因：<code>sc query nginx</code>、<code>&lt;nginx目录&gt;\logs\error.log</code>、事件查看器“应用程序”里来源为 <code>nssm</code> 的日志，并用服务账户验证 <code>nginx.exe -t -p &lt;nginx目录&gt;</code>。证书更新后建议直接平滑重载而不重启服务：<code>"&lt;nginx目录&gt;\nginx.exe" -s reload -p "&lt;nginx目录&gt;"</code>（放到上一条的管理员提权计划任务中执行，reloadcmd 用 <code>schtasks /run /tn acme-reload-nginx</code>）；若必须重启服务，先 <code>nssm continue nginx</code> 取消节流，或 <code>nssm stop nginx</code> 等状态变为 STOPPED 后再 <code>nssm start nginx</code></td></tr>
+  <tr><td>nginx 报 <code>cannot load certificate key ... BIO_new_file() failed (error:80000005)</code></td><td>Windows 错误码 5 = 拒绝访问：acme.sh 安装私钥时执行 <code>chmod 600</code>，Cygwin 会把它映射成“仅当前用户可读”的 NTFS ACL；而 nssm 安装的 nginx 服务通常以 <code>LocalSystem</code> 或其他服务账户运行，不是私钥所有者，因此读不到 <code>privkey.pem</code>（这也会导致 nginx 秒退、nssm 进入 PAUSED）</td><td>先用 <code>sc qc nginx</code> 查 <code>SERVICE_START_NAME</code>（服务账户），再用管理员执行 <code>icacls "C:\nginx\certs\example.com.privkey.pem" /reset</code> 清除 Cygwin 生成的拒绝项，然后 <code>icacls "C:\nginx\certs\example.com.privkey.pem" /grant "SYSTEM:(R)"</code>（把 <code>SYSTEM</code> 换成实际服务账户、路径换成实际路径）；用 <code>"C:\nginx\nginx.exe" -t -p "C:\nginx"</code> 验证。防复发：让 nginx 服务与自动续期任务使用同一 Windows 账户，或在 <code>install_cert</code> 的 reloadcmd 中先 <code>icacls /reset</code> 再授权并 reload；不要给 <code>Everyone</code> 授权私钥</td></tr>
   <tr><td>acme.sh 退出码非 0</td><td>具体原因由 acme.sh 输出决定</td><td>往上看任务输出；给任务加 <code>"debug": 2</code> 重试，或加 <code>"log": true</code> 后查看 <code>AcmeHome\acme.sh.log</code>；对照 acme.sh 官方 Wiki</td></tr>
   <tr><td>中文显示乱码</td><td>控制台代码页不一致</td><td>启动器已设置 UTF-8；HTML 用浏览器打开不受影响；如仍乱码可在命令行先执行 <code>chcp 65001</code></td></tr>
 </table>

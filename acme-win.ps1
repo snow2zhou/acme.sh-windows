@@ -251,6 +251,14 @@ function Invoke-BashCommand([string]$command, [hashtable]$ExtraEnv = @{}, [switc
         [Environment]::SetEnvironmentVariable($key, [string]$ExtraEnv[$key], 'Process')
     }
     $savedHome = [Environment]::GetEnvironmentVariable('HOME', 'Process')
+    # Windows PowerShell 5.1 通过 -c 向 bash.exe 传参时会剥离参数中的双引号与反斜杠，
+    # 导致 reloadcmd/自定义命令里的 Windows 路径和引号损坏；改为写入临时脚本文件执行。
+    $cmdDir = $cfg.AcmeHome
+    if (-not (Test-Path -LiteralPath $cmdDir -PathType Container)) {
+        New-Item -ItemType Directory -Path $cmdDir -Force | Out-Null
+    }
+    $cmdFile = Join-Path $cmdDir ('.acme-cmd-' + [guid]::NewGuid().ToString('N') + '.sh')
+    [System.IO.File]::WriteAllText($cmdFile, $command + "`n", (New-Object System.Text.UTF8Encoding($false)))
     $code = 1
     try {
         if (-not $NoHome) {
@@ -261,7 +269,7 @@ function Invoke-BashCommand([string]$command, [hashtable]$ExtraEnv = @{}, [switc
             $oldEap = $ErrorActionPreference
             try {
                 $ErrorActionPreference = 'Continue'
-                & $bash --login -c $command | Out-Host
+                & $bash --login $cmdFile | Out-Host
                 $code = $LASTEXITCODE
             } finally {
                 $ErrorActionPreference = $oldEap
@@ -270,6 +278,7 @@ function Invoke-BashCommand([string]$command, [hashtable]$ExtraEnv = @{}, [switc
             Pop-Location
         }
     } finally {
+        Remove-Item -LiteralPath $cmdFile -Force -ErrorAction SilentlyContinue
         foreach ($key in $saved.Keys) {
             [Environment]::SetEnvironmentVariable($key, $saved[$key], 'Process')
         }
@@ -323,20 +332,25 @@ function Ensure-SetupExe {
     return $target
 }
 
-function Assert-CygwinTools {
-    $root = (Get-Config).CygwinRoot
+function Get-MissingCygwinTools([string]$root) {
     $missing = @()
     foreach ($tool in @('bash.exe', 'cygpath.exe', 'curl.exe', 'openssl.exe', 'socat.exe', 'xxd.exe', 'unzip.exe', 'git.exe')) {
         $candidates = @((Join-Path $root "bin\$tool"), (Join-Path $root "usr\bin\$tool"))
         if (-not ($candidates | Where-Object { Test-Path -LiteralPath $_ })) { $missing += $tool }
     }
+    return $missing
+}
+
+function Assert-CygwinTools {
+    $missing = @(Get-MissingCygwinTools (Get-Config).CygwinRoot)
     if ($missing.Count -gt 0) { throw "Cygwin 缺少必要工具：$($missing -join ', ')" }
 }
 
-function Install-Acme {
+function Install-Acme([switch]$NonInteractive, [bool]$WithTaskDefault = $true) {
     $cfg = Get-Config
     $source = Get-AcmeSourcePath
     if (-not $source) {
+        if ($NonInteractive) { throw '找不到 acme.sh 脚本文件（AcmeSource），无法自动安装环境；请先用菜单 15 设置 AcmeSource 或菜单 13 下载 acme.sh。' }
         $source = Read-Host '未找到 acme.sh 脚本，请输入下载好的 acme.sh 文件完整路径（可直接拖入窗口）'
         $source = Resolve-LauncherPath $source
         if (Test-Path -LiteralPath $source -PathType Container) { throw "这是目录，不是 acme.sh 文件：$source" }
@@ -346,21 +360,25 @@ function Install-Acme {
     }
     Write-Info "acme.sh 来源：$source"
 
-    $email = Read-Host "ACME 账户邮箱（直接回车使用配置值：$($cfg.Email)）"
-    if ([string]::IsNullOrWhiteSpace($email)) {
+    if ($NonInteractive) {
         $email = $cfg.Email
     } else {
-        $cfg.Email = $email.Trim()
-        Save-Config
+        $email = Read-Host "ACME 账户邮箱（直接回车使用配置值：$($cfg.Email)）"
+        if ([string]::IsNullOrWhiteSpace($email)) {
+            $email = $cfg.Email
+        } else {
+            $cfg.Email = $email.Trim()
+            Save-Config
+        }
     }
-    $withTask = Read-YesNo '是否创建自动续期计划任务 acme.sh.cron？' $true
+    $withTask = if ($NonInteractive) { $WithTaskDefault } else { Read-YesNo '是否创建自动续期计划任务 acme.sh.cron？' $WithTaskDefault }
 
     $argsText = '--install --noprofile'
     if (-not $withTask) { $argsText += ' --no-cron' }
     if ($email) { $argsText += " -m $(Escape-ShArg $email)" }
 
     Write-Info "正在安装 acme.sh 到 $($cfg.AcmeHome) ..."
-    Write-Info '如果选择了计划任务，acme.sh 接下来会提示输入 Windows 账户密码。'
+    if ($withTask) { Write-Info '如果选择了计划任务，acme.sh 接下来会提示输入 Windows 账户密码。' }
     $code = Invoke-Acme -arguments $argsText -FromPath $source
     if ($code -ne 0) { throw "acme.sh 安装失败，退出码：$code" }
     Write-Ok 'acme.sh 安装完成。'
@@ -385,13 +403,13 @@ function Show-SetupOutputTail([string]$output) {
     foreach ($line in $lines) { Write-Info "  setup: $($line.TrimEnd())" }
 }
 
-function Install-Cygwin {
+function Install-Cygwin([switch]$UseConfigPackages, [switch]$NonInteractive) {
     $cfg = Get-Config
     Assert-NoSpaces $cfg.CygwinRoot
     $found = Find-CygwinRoot
     if ($found -and $found -ne $cfg.CygwinRoot) {
         Write-Info "检测到已安装的 Cygwin：$found"
-        if (Read-YesNo '是否直接使用它？' $true) {
+        if ($NonInteractive -or (Read-YesNo '是否直接使用它？' $true)) {
             $cfg.CygwinRoot = $found
             $cfg.CygwinManaged = '0'
             Save-Config
@@ -402,7 +420,7 @@ function Install-Cygwin {
         return
     }
     $setup = Ensure-SetupExe
-    $packages = Read-WithDefault 'Cygwin 包列表（逗号分隔，回车=默认）' $cfg.Packages
+    $packages = if ($UseConfigPackages) { $cfg.Packages } else { Read-WithDefault 'Cygwin 包列表（逗号分隔，回车=默认）' $cfg.Packages }
     $cfg.Packages = $packages
     Save-Config
     Write-Info "正在安装 Cygwin 运行环境：$($cfg.CygwinRoot)"
@@ -491,10 +509,10 @@ function Sync-AcmeFiles([string]$sourceScript = '') {
     Write-Ok "已从 $sourceScript 同步 acme.sh（及同目录下的 dnsapi / deploy / notify，如果存在）。"
 }
 
-function Update-Environment {
+function Update-Environment([switch]$UseConfigPackages) {
     $cfg = Get-Config
     $setup = Ensure-SetupExe
-    $packages = Read-WithDefault 'Cygwin 包列表（逗号分隔，回车=配置值）' $cfg.Packages
+    $packages = if ($UseConfigPackages) { $cfg.Packages } else { Read-WithDefault 'Cygwin 包列表（逗号分隔，回车=配置值）' $cfg.Packages }
     $cfg.Packages = $packages
     Save-Config
     Write-Info '正在升级 Cygwin 软件包...'
@@ -566,6 +584,75 @@ function Require-Environment {
         }
         Write-Ok 'acme.sh 已自动安装到工作目录。'
     }
+}
+
+function Test-ScheduledTaskExists {
+    try {
+        & schtasks.exe /query /tn $script:TaskName 2>$null | Out-Null
+        return ($LASTEXITCODE -eq 0)
+    } catch { return $false }
+}
+
+function Install-CronTask {
+    $cfg = Get-Config
+    if (-not (Test-CygwinUsable $cfg.CygwinRoot) -or
+        -not (Test-Path -LiteralPath (Join-Path $cfg.AcmeHome 'acme.sh') -PathType Leaf)) {
+        Write-Warn '运行环境尚未就绪（缺少 Cygwin 或 acme.sh），请先执行菜单 1 安装环境。'
+        return
+    }
+    if (Test-ScheduledTaskExists) {
+        if (-not (Read-YesNo "计划任务 $($script:TaskName) 已存在，是否删除并重新创建？" $false)) {
+            Write-Info '已取消创建。'
+            return
+        }
+        Uninstall-CronTask -SkipConfirm
+    }
+    $crontab = Join-Path $cfg.CygwinRoot 'bin\crontab.exe'
+    if (Test-Path -LiteralPath $crontab) {
+        Write-Warn "检测到 Cygwin 自带 crontab：acme.sh --install 会优先写 crontab 而不创建 Windows 计划任务。本菜单改为直接注册 Windows 计划任务 $($script:TaskName)。"
+    }
+    $myname = (& whoami).Trim()
+    if (-not $myname) { throw '无法获取当前 Windows 用户名。' }
+    $secure = Read-Host "请输入当前 Windows 账户 $myname 的密码" -AsSecureString
+    $password = [System.Runtime.InteropServices.Marshal]::PtrToStringUni(
+        [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+    try {
+        # 使用无空格路径的 .cmd 包装器调用 bash，避免 schtasks /TR 的复杂引号转义
+        $winBash = Join-Path $cfg.CygwinRoot 'bin\bash.exe'
+        $posixHome = ConvertTo-PosixPath $cfg.AcmeHome
+        $posixAcme = ConvertTo-PosixPath (Join-Path $cfg.AcmeHome 'acme.sh')
+        $cronCmd = "'" + $posixAcme + "' --cron --home '" + $posixHome + "'"
+        $wrapper = Join-Path $cfg.AcmeHome 'acme-cron.cmd'
+        $bat = '@echo off' + "`r`n" + '"' + $winBash + '" --login -c "' + $cronCmd + '"'
+        [System.IO.File]::WriteAllText($wrapper, $bat + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
+        $st = '00:{0:00}' -f (Get-Date).Minute
+        Write-Info "正在创建计划任务 $($script:TaskName)（每天 $st 执行自动续期，无需登录）..."
+        $oldEap = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = 'Continue'
+            & schtasks.exe /create /SC DAILY /TN $script:TaskName /F /ST $st /RU $myname /RP $password /TR $wrapper 2>&1 | Out-Host
+        } finally {
+            $ErrorActionPreference = $oldEap
+        }
+        if (Test-ScheduledTaskExists) { Write-Ok "计划任务 $($script:TaskName) 已创建（每天 $st 运行）。" }
+        else { Write-Err "计划任务 $($script:TaskName) 创建失败，请检查上方 schtasks 输出、账户密码及当前权限。" }
+    } finally {
+        $password = $null
+    }
+}
+
+function Uninstall-CronTask([switch]$SkipConfirm) {
+    if (-not (Test-ScheduledTaskExists)) {
+        Write-Warn "计划任务 $($script:TaskName) 不存在，无需删除。"
+        return
+    }
+    if (-not $SkipConfirm -and -not (Read-YesNo "确定删除自动续期计划任务 $($script:TaskName)？删除后证书将不会再自动续期。" $true)) {
+        Write-Info '已取消删除。'
+        return
+    }
+    & schtasks.exe /delete /f /tn $script:TaskName 2>$null | Out-Null
+    if (Test-ScheduledTaskExists) { Write-Err "删除计划任务 $($script:TaskName) 失败，请检查当前权限。" }
+    else { Write-Ok "已删除计划任务 $($script:TaskName)。" }
 }
 
 function Read-DnsEnv {
@@ -678,6 +765,25 @@ function Renew-Certificates {
 }
 
 function Install-CertToFiles {
+    $cfgPath = Get-TaskConfigPath
+    if (Test-Path -LiteralPath $cfgPath) {
+        try {
+            $raw = Read-TaskConfigObject $cfgPath
+            $cfgTasks = if ($raw.PSObject.Properties.Name -contains 'tasks') { @($raw.tasks) } else { @($raw) }
+            $certTasks = @($cfgTasks | Where-Object {
+                (([string]$_.action).Trim().ToLowerInvariant() -eq 'install_cert') -and (Get-TaskEnabled $_)
+            })
+            if ($certTasks.Count -gt 0) {
+                Write-Info "配置文件 $cfgPath 中有 $($certTasks.Count) 个启用的 install_cert 任务。"
+                if (Read-YesNo '是否根据配置文件自动执行这些安装证书任务？' $true) {
+                    Invoke-TaskConfig $cfgPath -OnlyAction 'install_cert'
+                    return
+                }
+            }
+        } catch {
+            Write-Warn "读取配置文件失败：$($_.Exception.Message)，改用手动输入。"
+        }
+    }
     Require-Environment
     $domain = Read-Host '证书名（请用菜单 5 的 --list 输出中的主域名；ECC 证书请同时选 ECC 密钥类型）'
     if ([string]::IsNullOrWhiteSpace($domain)) { throw '未输入域名。' }
@@ -930,8 +1036,8 @@ function Get-AcmeVersionFromFile([string]$path) {
     return ''
 }
 
-function Show-EnvironmentCheck {
-    try { Clear-Host } catch { Write-Host '' }
+function Show-EnvironmentCheck([switch]$NoClear) {
+    if (-not $NoClear) { try { Clear-Host } catch { Write-Host '' } }
     Write-Title '运行环境预检（不修改配置或安装软件，仅做一次目录可写探测）'
     $script:CheckIssues = @()
     $cfg = Get-Config
@@ -943,7 +1049,7 @@ function Show-EnvironmentCheck {
         Write-CheckLine 'ERROR' 'PowerShell' "版本过低：$($PSVersionTable.PSVersion)"
         Add-CheckIssue 'ERROR' 'PowerShell 版本过低' '需要 Windows PowerShell 5.0 或更高版本' '升级 PowerShell，或直接使用 Windows 10/11 自带的 powershell.exe'
     }
-    foreach ($file in @('acme-win.bat', 'acme-win.ps1', 'acme.sh', 'acme-tasks.example.json', 'acme-win-guide.html')) {
+    foreach ($file in @('acme-win.bat', 'acme-win.ps1', 'acme-tasks.example.json', 'acme-win-guide.html')) {
         $full = Join-Path $script:Root $file
         if (Test-Path -LiteralPath $full) { Write-CheckLine 'OK' "文件 $file" '存在' }
         else {
@@ -1090,7 +1196,7 @@ function Show-EnvironmentCheck {
     if ($taskState -eq '已安装') { Write-CheckLine 'OK' '自动续期任务' "$($script:TaskName) 已安装" }
     else {
         Write-CheckLine 'WARN' '自动续期任务' "$taskState：$($script:TaskName)"
-        Add-CheckIssue 'WARN' '自动续期任务未安装' '证书不会自动续期' '菜单 1 安装环境时选择创建计划任务；也可菜单 11 手动执行续期'
+        Add-CheckIssue 'WARN' '自动续期任务未安装' '证书不会自动续期' '菜单 20 单独创建自动续期计划任务（或菜单 1 安装环境时选择创建）；也可菜单 11 手动执行续期'
     }
 
     $errors = @($script:CheckIssues | Where-Object { $_.Level -eq 'ERROR' }).Count
@@ -1322,17 +1428,25 @@ function Build-AcmeArgsFromTask([object]$task) {
     return $sb.ToString()
 }
 
-function Invoke-TaskConfig([string]$path) {
+function Invoke-TaskConfig([string]$path, [switch]$SkipEnvironmentCheck, [string]$OnlyAction = '') {
     $path = Resolve-LauncherPath $path
     if (-not (Test-Path -LiteralPath $path)) { throw "配置文件不存在：$path" }
     $raw = Read-TaskConfigObject $path
     Apply-EnvironmentOverridesFromObject $raw
+    if (-not $SkipEnvironmentCheck) {
+        if (-not (Assert-EnvironmentBeforeRun)) { return }
+    }
     $stopOnError = $false
     if ($raw.PSObject.Properties.Name -contains 'tasks') {
         $tasks = @($raw.tasks)
         $stopOnError = Get-TaskBool $raw.stop_on_error
     } else {
         $tasks = @($raw)
+    }
+    if ($OnlyAction) {
+        $wanted = $OnlyAction.Trim().ToLowerInvariant()
+        $tasks = @($tasks | Where-Object { (([string]$_.action).Trim().ToLowerInvariant()) -eq $wanted })
+        if ($tasks.Count -eq 0) { throw "配置文件中没有 $OnlyAction 类型的任务。" }
     }
     if ($tasks.Count -eq 0) { throw '配置文件中没有任务。' }
 
@@ -1408,7 +1522,8 @@ function Get-BundledTaskTemplateContent {
     "ZeroSSL 需要账户邮箱：任务加 email 字段，或在菜单 15 设置默认邮箱；Let's Encrypt 可不填",
     "未知字段会被忽略，因此可以用 description / _note 做说明",
     "environment 段可覆盖 Mirror、SetupUrl、AcmeSource、Packages、SetupExe、CygwinRoot、CygwinManaged 等运行参数；留空表示沿用 .acme-env/config.json",
-    "persist_environment=true 时，覆盖后的运行参数会写回 .acme-env/config.json；默认仅本次运行生效"
+    "persist_environment=true 时，覆盖后的运行参数会写回 .acme-env/config.json；默认仅本次运行生效",
+    "nssm/nginx 服务的 icacls 授权账户用 sc qc nginx 查 SERVICE_START_NAME：LocalSystem 填 SYSTEM（或 SID *S-1-5-18），NetworkService 填 NT AUTHORITY\\NETWORK SERVICE，自定义账户填 .\\用户名；示例 7 给出先 icacls 授权再触发提权计划任务 acme-reload-nginx 平滑重载的写法"
   ],
   "stop_on_error": false,
   "persist_environment": false,
@@ -1485,7 +1600,7 @@ function Get-BundledTaskTemplateContent {
     },
     {
       "description": "示例 7：把证书安装到 Windows 指定路径",
-      "_note": "路径字段支持 fullchain / cert / key / ca，均为 Windows 路径；domain 必须与申请时一致，通配符任务的证书名带 *（如 *.example.com），ECC 证书需设置 key_type=ecc；reloadcmd 是证书更新后执行的命令，重启 Windows 服务（如 nssm/nginx）需要管理员或提权计划任务，详见说明文档",
+      "_note": "路径字段支持 fullchain / cert / key / ca，均为 Windows 路径；domain 必须与申请时一致，通配符任务的证书名带 *（如 *.example.com），ECC 证书需设置 key_type=ecc；reloadcmd 是证书更新后执行的命令，下面示例一键完成：icacls 给 nginx 服务账户（以 SYSTEM/LocalSystem 为例，其他账户见 _usage 与说明文档）授予私钥读权限、自动创建最高权限计划任务 acme-reload-nginx（执行 nginx -s reload）、并立即触发，避免 nssm 重启时的 SERVICE_PAUSED 与拒绝访问；创建提权任务需要以管理员身份运行 acme-win.bat，请按实际路径与账户修改后启用",
       "action": "install_cert",
       "enabled": false,
       "domain": "example.com",
@@ -1493,7 +1608,7 @@ function Get-BundledTaskTemplateContent {
       "cert": "C:\\certs\\example.com\\cert.pem",
       "key": "C:\\certs\\example.com\\privkey.pem",
       "ca": "C:\\certs\\example.com\\ca.pem",
-      "reloadcmd": ""
+      "reloadcmd": "icacls \"C:\\certs\\example.com\" /grant \"SYSTEM:(RX)\" /T >/dev/null && icacls \"C:\\certs\\example.com\\privkey.pem\" /reset >/dev/null && icacls \"C:\\certs\\example.com\\privkey.pem\" /grant \"SYSTEM:(R)\" >/dev/null && schtasks /create /tn acme-reload-nginx /tr '\"C:\\nginx\\nginx.exe\" -s reload -p \"C:\\nginx\"' /sc once /st 00:00 /ru SYSTEM /rl highest /f && schtasks /run /tn acme-reload-nginx"
     },
     {
       "description": "示例 8：导出 PFX",
@@ -1627,6 +1742,8 @@ function Show-Menu {
     Write-Host ' 17) 查看运行环境与下载渠道'
     Write-Host ' 18) 打开说明文档（HTML）'
     Write-Host ' 19) 环境预检（检查运行环境与修复建议）'
+    Write-Host ' 20) 创建自动续期计划任务（acme.sh.cron）'
+    Write-Host ' 21) 删除自动续期计划任务（acme.sh.cron）'
     Write-Host '  0) 退出'
     Write-Host ('-' * 64) -ForegroundColor DarkCyan
 }
@@ -1657,6 +1774,8 @@ function Show-MenuLoop {
                 '17' { Show-EnvironmentInfo }
                 '18' { Show-Guide }
                 '19' { Show-EnvironmentCheck }
+                '20' { Install-CronTask }
+                '21' { Uninstall-CronTask }
                 default { Write-Warn "无效选择：$choice" }
             }
         } catch {
@@ -1683,8 +1802,70 @@ function Show-DefaultConfigGenerated([string]$path) {
     }
 }
 
+function Test-EnvironmentInstallNeeded {
+    $cfg = Get-Config
+    $names = @($script:CheckIssues | ForEach-Object { $_.Name })
+    return ((-not (Test-CygwinUsable $cfg.CygwinRoot)) -or
+            (@($names | Where-Object { $_ -in @('Cygwin 缺少必要工具', '包列表不完整') }).Count -gt 0) -or
+            (-not (Test-Path -LiteralPath (Join-Path $cfg.AcmeHome 'acme.sh') -PathType Leaf)))
+}
+
+function Install-EnvironmentFromConfig {
+    $cfg = Get-Config
+    Assert-NoSpaces $cfg.AcmeHome
+    Assert-NoSpaces $cfg.CygwinRoot
+    $requiredPackages = @('bash', 'curl', 'ca-certificates', 'openssl', 'socat', 'unzip', 'zip', 'git', 'xxd', 'wget')
+    $pkgList = @($cfg.Packages -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $missingPkgs = @($requiredPackages | Where-Object { $_ -notin $pkgList })
+    if ($missingPkgs.Count -gt 0) {
+        Write-Warn "配置文件包列表缺少必需包，已自动补全：$($missingPkgs -join ', ')"
+        $cfg.Packages = (@($pkgList) + $missingPkgs) -join ','
+    }
+    $source = Get-AcmeSourcePath
+    if (-not $source) {
+        throw '找不到 acme.sh 源文件（AcmeSource），无法自动安装环境；请先用菜单 15 设置 AcmeSource 或菜单 13 下载 acme.sh。'
+    }
+    $cfg.AcmeSource = $source
+    $needSetup = -not (Test-CygwinUsable $cfg.CygwinRoot)
+    $missingTools = if ($needSetup) { @() } else { @(Get-MissingCygwinTools $cfg.CygwinRoot) }
+    $needUpdate = (-not $needSetup) -and (($missingPkgs.Count -gt 0) -or ($missingTools.Count -gt 0))
+    if ($needSetup) {
+        Write-Info "按配置文件安装 Cygwin 到 $($cfg.CygwinRoot) ..."
+        Install-Cygwin -UseConfigPackages -NonInteractive
+    } elseif ($needUpdate) {
+        Write-Info 'Cygwin 缺少必需工具或包，按配置文件更新环境...'
+        Update-Environment -UseConfigPackages
+    }
+    Install-Acme -NonInteractive
+    Assert-CygwinTools
+    if (-not (Test-Path -LiteralPath (Join-Path $cfg.AcmeHome 'acme.sh') -PathType Leaf)) {
+        throw "acme.sh 未成功安装到工作目录：$($cfg.AcmeHome)"
+    }
+    Save-Config
+    Write-Ok '环境安装完成，安装参数已写入 .acme-env\config.json，继续执行配置文件中的证书任务。'
+}
+
 function Assert-EnvironmentBeforeRun {
     Show-EnvironmentCheck
+    if (Test-EnvironmentInstallNeeded) {
+        Write-Warn '环境预检发现运行环境尚未安装或不完整（Cygwin / 必需工具 / acme.sh）。'
+        if (Read-YesNo '是否现在根据配置文件安装环境，安装完成后继续执行证书任务？' $true) {
+            try {
+                Install-EnvironmentFromConfig
+            } catch {
+                Write-Err "环境安装失败：$($_.Exception.Message)"
+                return $false
+            }
+            Show-EnvironmentCheck -NoClear
+            if (Test-EnvironmentInstallNeeded) {
+                Write-Err '环境安装后预检仍未通过，已停止执行配置文件。'
+                return $false
+            }
+        } else {
+            Write-Warn '已跳过环境安装，证书任务无法在当前环境执行。'
+            return $false
+        }
+    }
     $errors = @($script:CheckIssues | Where-Object { $_.Level -eq 'ERROR' }).Count
     if ($errors -gt 0) {
         Write-Err "环境预检发现 $errors 个错误，建议先按上面的修复建议处理。"
@@ -1701,7 +1882,6 @@ function Show-StartupFlow {
         Write-Host " 配置文件：$default"
         $startupChoice = Read-Host '直接回车=执行该配置文件；输入 m=进入手动菜单'
         if ($startupChoice -match '^(m|M)$') { Show-MenuLoop; return }
-        if (-not (Assert-EnvironmentBeforeRun)) { return }
         Invoke-TaskConfig $default
         if (Read-YesNo '是否继续进入手动菜单？' $false) { Show-MenuLoop }
         return
@@ -1722,7 +1902,6 @@ function Show-StartupFlow {
             $choice = Read-Host '请选择'
             try {
                 if ($choice -match '^\d+$' -and [int]$choice -ge 1 -and [int]$choice -le $candidates.Count) {
-                    if (-not (Assert-EnvironmentBeforeRun)) { return }
                     Invoke-TaskConfig $candidates[[int]$choice - 1].FullName
                     return
                 } elseif ($choice -in @('g', 'G')) {
